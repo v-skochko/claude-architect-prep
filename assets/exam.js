@@ -88,7 +88,7 @@
       "exam.ready": "Ready: the last two exam attempts meet the target.",
       "exam.notReady": "Not there yet.",
       "exam.bank": "Question bank",
-      "exam.bankNote": "Each exam takes 15 questions from each of 4 scenarios. With 15 questions per scenario the same questions come back soon; the freshness value shows how much of a form was new to you.",
+      "exam.bankNote": "Each exam takes 15 questions from each of 4 scenarios and matches the guide's domain weights (16/11/12/12/9). Questions you have not seen yet come first, so the first 3–4 exams are mostly new; study sessions count as seen too. The freshness value shows how much of a form was new to you.",
       "exam.colScenario": "Scenario",
       "exam.colItems": "Questions",
       "exam.colSeen": "Seen",
@@ -232,7 +232,7 @@
       "exam.ready": "Готовий: дві останні спроби іспиту досягають цілі.",
       "exam.notReady": "Ще не досягнуто.",
       "exam.bank": "Банк питань",
-      "exam.bankNote": "Кожен іспит бере по 15 питань із 4 сценаріїв. Коли в сценарії лише 15 питань, ті самі питання швидко повертаються; показник «нові» каже, яка частка форми була для тебе новою.",
+      "exam.bankNote": "Кожен іспит бере по 15 питань із 4 сценаріїв і тримає ваги доменів із гайду (16/11/12/12/9). Спершу йдуть питання, яких ти ще не бачив, тож перші 3–4 іспити здебільшого нові; навчальні сесії теж рахуються як бачене. Показник «нові» каже, яка частка форми була для тебе новою.",
       "exam.colScenario": "Сценарій",
       "exam.colItems": "Питань",
       "exam.colSeen": "Бачено",
@@ -475,30 +475,82 @@
     return SCENARIO_IDS.filter(id => SCENARIOS.get(id).itemIds.length >= CFG.itemsPerScenario).length >= CFG.scenariosPerForm;
   }
 
+  // How many items of each domain to take from each scenario: closest to the domain targets first,
+  // then as many unseen items as those quotas allow. Unit moves inside one scenario converge quickly.
+  function domainQuotas(picked, seen) {
+    const doms = Object.keys(CFG.domainTargets);
+    const avail = picked.map(sid => doms.map(d => SCENARIOS.get(sid).itemIds.filter(id => ITEMS.get(id).domain === d)));
+    const all = avail.map(row => row.map(ids => ids.length));
+    const unseen = avail.map(row => row.map(ids => ids.filter(id => !seen.get(id)).length));
+    const x = picked.map((_, s) => {
+      const q = doms.map(() => 0);
+      for (let n = 0; n < CFG.itemsPerScenario; n++) {
+        let best = -1;
+        let bestScore = -Infinity;
+        doms.forEach((d, i) => {
+          if (q[i] >= all[s][i]) return;
+          const score = CFG.domainTargets[d] / picked.length - q[i] + (q[i] < unseen[s][i] ? 0.5 : 0) + Math.random() * 0.01;
+          if (score > bestScore) { bestScore = score; best = i; }
+        });
+        if (best < 0) break;
+        q[best]++;
+      }
+      return q;
+    });
+    const cost = () => {
+      let err = 0;
+      let fresh = 0;
+      doms.forEach((d, i) => { err += Math.abs(x.reduce((sum, q) => sum + q[i], 0) - CFG.domainTargets[d]); });
+      x.forEach((q, s) => q.forEach((v, i) => { fresh += Math.min(v, unseen[s][i]); }));
+      return err * 1000 - fresh;
+    };
+    let current = cost();
+    for (let improved = true; improved;) {
+      improved = false;
+      for (const s of shuffle(x.map((_, k) => k))) {
+        for (const i of shuffle(doms.map((_, k) => k))) {
+          for (const j of shuffle(doms.map((_, k) => k))) {
+            if (i === j || x[s][i] === 0 || x[s][j] >= all[s][j]) continue;
+            x[s][i]--;
+            x[s][j]++;
+            const next = cost();
+            if (next < current) { current = next; improved = true; } else { x[s][i]++; x[s][j]--; }
+          }
+        }
+      }
+    }
+    return { doms, avail, x };
+  }
+
+  // Random, but a scenario with more unseen items is more likely to be drawn, so forms stay fresh longer.
+  function pickScenarios(eligible, seen) {
+    const pool = eligible.map(sid => ({ sid, w: 1 + SCENARIOS.get(sid).itemIds.filter(id => !seen.get(id)).length }));
+    const picked = [];
+    while (picked.length < CFG.scenariosPerForm && pool.length) {
+      const total = pool.reduce((sum, p) => sum + p.w, 0);
+      let r = (rand(1e9) / 1e9) * total;
+      let k = 0;
+      while (k < pool.length - 1 && r >= pool[k].w) { r -= pool[k].w; k++; }
+      picked.push(pool.splice(k, 1)[0].sid);
+    }
+    return picked;
+  }
+
   function assembleExam() {
     const seen = seenCounts();
     const eligible = SCENARIO_IDS.filter(id => SCENARIOS.get(id).itemIds.length >= CFG.itemsPerScenario);
     if (eligible.length < CFG.scenariosPerForm) return null;
-    const picked = shuffle(eligible).slice(0, CFG.scenariosPerForm);
-    const totals = { D1: 0, D2: 0, D3: 0, D4: 0, D5: 0 };
+    const picked = pickScenarios(eligible, seen);
+    const { avail, x } = domainQuotas(picked, seen);
     const refs = [];
-    for (const sid of picked) {
-      const pool = shuffle(SCENARIOS.get(sid).itemIds).map(id => ITEMS.get(id));
+    picked.forEach((sid, s) => {
       const chosen = [];
-      while (chosen.length < CFG.itemsPerScenario && pool.length) {
-        let best = 0;
-        let bestScore = Infinity;
-        pool.forEach((it, i) => {
-          const deficit = (CFG.domainTargets[it.domain] || 0) - (totals[it.domain] || 0);
-          const score = (seen.get(it.id) || 0) * 100 - deficit;
-          if (score < bestScore) { bestScore = score; best = i; }
-        });
-        const it = pool.splice(best, 1)[0];
-        chosen.push(it);
-        totals[it.domain] = (totals[it.domain] || 0) + 1;
-      }
-      shuffle(chosen).forEach(it => refs.push({ id: it.id, s: sid }));
-    }
+      avail[s].forEach((ids, i) => {
+        const ranked = shuffle(ids).sort((a, b) => (seen.get(a) || 0) - (seen.get(b) || 0));
+        chosen.push(...ranked.slice(0, x[s][i]));
+      });
+      shuffle(chosen).forEach(id => refs.push({ id, s: sid }));
+    });
     return finalizeForm(refs, picked, seen);
   }
 
@@ -1251,6 +1303,7 @@
       const last = history().find(a => a.mode === "exam") || null;
       return { last, ready: readiness().ok, band: last ? bandOf(last.scaled) : null };
     },
-    scaledScore
+    scaledScore,
+    assembleExam
   };
 })();

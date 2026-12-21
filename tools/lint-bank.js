@@ -45,6 +45,7 @@ const files = fs.readdirSync(dir).filter(f => /^s\d+\.js$/.test(f)).sort();
 global.window = {};
 const seenIds = new Set();
 const summary = [];
+const bank = [];
 
 for (const f of files) {
   window.EXAM_BANK = [];
@@ -72,6 +73,7 @@ for (const f of files) {
   let evidence = 0;
   for (const it of pack.items || []) {
     const w = `${f} ${it.id}`;
+    bank.push(it);
     if (!it.id || seenIds.has(it.id)) err(w, "missing or duplicate id");
     seenIds.add(it.id);
     if (!String(it.id).startsWith(`${sc.id}-`)) warn(w, "id does not start with the scenario id");
@@ -130,9 +132,31 @@ for (const f of files) {
     }
   }
   const n = (pack.items || []).length;
-  if (keyLongest > 4) warn(f, `key is the single longest option in ${keyLongest} items (max 4)`);
-  if (nx > 2) warn(f, `${nx} NX distractors (max 2)`);
+  const keyLongestMax = Math.max(4, Math.round(n * 0.25));
+  const nxMax = Math.max(2, Math.ceil(n / 15));
+  if (keyLongest > keyLongestMax) warn(f, `key is the single longest option in ${keyLongest} items (max ${keyLongestMax})`);
+  if (nx > nxMax) warn(f, `${nx} NX distractors (max ${nxMax})`);
   summary.push(`${f} ${sc.id}: ${n} items | ${DOMAINS.map(d => `${d}:${dom[d] || 0}`).join(" ")} | key longest ${keyLongest} | NX ${nx} | near ${near} | stems with numbers ${evidence}\n    ${Object.entries(crit).map(([k, v]) => `${k}:${v}`).join(" ")}`);
+}
+
+// Near-duplicates across the whole bank: similar stems, or keys that give the same answer.
+function jaccard(x, y) {
+  let inter = 0;
+  for (const v of x) if (y.has(v)) inter++;
+  return inter / ((x.size + y.size - inter) || 1);
+}
+const stemSh = bank.map(it => shingles(it.stem && it.stem.en, 3));
+const keySh = bank.map(it => {
+  const k = (it.options || []).find(o => o.key);
+  return shingles(k && k.text && k.text.en, 2);
+});
+for (let i = 0; i < bank.length; i++) {
+  for (let j = i + 1; j < bank.length; j++) {
+    const js = jaccard(stemSh[i], stemSh[j]);
+    if (js >= 0.2) warn(`${bank[i].id} ~ ${bank[j].id}`, `stems look alike (${js.toFixed(2)})`);
+    const jk = jaccard(keySh[i], keySh[j]);
+    if (jk >= 0.3) warn(`${bank[i].id} ~ ${bank[j].id}`, `keys give a similar answer (${jk.toFixed(2)}); make sure they test different decisions`);
+  }
 }
 
 console.log(summary.join("\n"));
