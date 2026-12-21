@@ -89,8 +89,8 @@ window.Sync = (function () {
     try {
       for (let attempt = 0; attempt < 3; attempt++) {
         const remote = await fetchRemote();
-        const merged = Store.merge(Store.progress, remote.data);
-        Store.replaceProgress(merged);
+        Store.replaceProgress(Store.merge(Store.progress, remote.data));
+        const merged = Store.progress;
         const mergedText = JSON.stringify(merged, null, 2) + "\n";
         if (!write || !canWrite() || mergedText === remote.raw) {
           setState(canWrite() ? "ok" : "readonly");

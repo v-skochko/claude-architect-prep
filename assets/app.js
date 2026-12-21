@@ -18,7 +18,7 @@
       else if (k === "dataset") Object.assign(el.dataset, v);
       else el.setAttribute(k, v === true ? "" : v);
     }
-    for (const c of children.flat()) {
+    for (const c of children.flat(Infinity)) {
       if (c === null || c === undefined || c === false) continue;
       el.append(c instanceof Node ? c : document.createTextNode(String(c)));
     }
@@ -56,6 +56,8 @@
     document.getElementById("langToggle").textContent = lang() === "en" ? "UA" : "EN";
     document.getElementById("themeToggle").textContent = Store.settings.theme === "dark" ? "☀" : "☾";
     renderSyncDot();
+    const topbar = document.querySelector(".topbar");
+    if (topbar) document.documentElement.style.setProperty("--topbar-h", `${topbar.offsetHeight}px`);
   }
 
   function syncLabel() {
@@ -71,6 +73,19 @@
     const dot = document.getElementById("syncDot");
     dot.dataset.state = Sync.state;
     dot.title = syncLabel();
+    const banner = document.getElementById("syncBanner");
+    if (!banner) return;
+    if (Sync.state !== "error") {
+      banner.hidden = true;
+      banner.replaceChildren();
+      return;
+    }
+    banner.hidden = false;
+    banner.replaceChildren(
+      h("span", { class: "sync-banner-text" }, `${t("sync.error")}: ${Sync.lastError}`),
+      h("button", { type: "button", onclick: () => Sync.push() }, t("sync.retry")),
+      h("button", { type: "button", onclick: () => { location.hash = "settings"; } }, t("sync.settings"))
+    );
   }
 
   function statusButton(id, labels) {
@@ -138,6 +153,8 @@
     const plan = allPlanItems();
     const topics = allTopics();
     const w = weightedReadiness();
+    const mock = ExamView.summary();
+    const mockShare = mock.last ? Math.max(0, (mock.last.scaled - 100) / 900) : 0;
     return [
       h("h1", {}, t("overview.title")),
       h("p", { class: "sub" }, t("overview.sub")),
@@ -145,7 +162,8 @@
         statCard(`${t("overview.weighted")} · ${t("overview.weightedHint")}`, pct(w), w),
         statCard(t("overview.plan"), `${countDone(plan)} ${t("of")} ${plan.length}`, doneShare(plan)),
         statCard(t("overview.topics"), `${countDone(topics)} ${t("of")} ${topics.length}`, doneShare(topics)),
-        statCard(t("overview.materials"), `${countDone(C.materials)} ${t("of")} ${C.materials.length}`, doneShare(C.materials))
+        statCard(t("overview.materials"), `${countDone(C.materials)} ${t("of")} ${C.materials.length}`, doneShare(C.materials)),
+        statCard(`${t("overview.mock")} · ${t("overview.mockHint")}`, mock.last ? String(mock.last.scaled) : "—", mockShare)
       ),
       h("h2", {}, t("overview.domains")),
       h("div", { class: "card" }, C.domains.map(d =>
@@ -188,7 +206,7 @@
       h("p", { class: "sub" }, t("topics.sub")),
       C.domains.map(d => [
         groupHead(L(d.title), d.topics, `${d.weight}%`),
-        h("div", { class: "card" }, d.topics.map(i => itemRow(i.id, L(i.text), "status")))
+        h("div", { class: "card" }, d.topics.map(i => itemRow(i.id, [h("div", {}, L(i.text)), i.desc ? h("div", { class: "note-muted" }, L(i.desc)) : null], "status")))
       ])
     ];
   }
@@ -211,10 +229,7 @@
   }
 
   function renderExam() {
-    return [
-      h("h1", {}, t("exam.title")),
-      h("div", { class: "card placeholder" }, h("div", { class: "big" }, "⏱"), h("p", {}, t("exam.soon")))
-    ];
+    return ExamView.render();
   }
 
   function field(key, name, type) {
@@ -298,8 +313,15 @@
   function render() {
     const scroll = window.scrollY;
     renderChrome();
-    view.replaceChildren(...[renderers[currentTab()]()].flat(3));
+    view.classList.toggle("wide", currentTab() === "exam" && ExamView.wide());
+    view.replaceChildren(...[renderers[currentTab()]()].flat(Infinity).filter(c => c !== null && c !== undefined && c !== false));
     window.scrollTo(0, scroll);
+  }
+
+  function safeToRerender() {
+    if (currentTab() === "settings") return false;
+    if (currentTab() === "exam" && ExamView.busy()) return false;
+    return !document.activeElement || !document.activeElement.matches("textarea, input");
   }
 
   document.getElementById("langToggle").addEventListener("click", () => {
@@ -314,17 +336,19 @@
 
   window.addEventListener("hashchange", () => { window.scrollTo(0, 0); render(); });
   Store.onChange(() => Sync.schedule());
+  Store.onExternalChange(() => {
+    if (safeToRerender()) render(); else renderChrome();
+  });
   Sync.onChange(() => {
     renderSyncDot();
-    if (Sync.state === "ok" || Sync.state === "readonly") {
-      if (currentTab() !== "settings" && !document.activeElement.matches("textarea")) render();
-    }
+    if ((Sync.state === "ok" || Sync.state === "readonly") && safeToRerender()) render();
     if (currentTab() === "settings") {
       const log = view.querySelector(".log");
       if (log) log.textContent = syncLabel();
     }
   });
 
+  ExamView.init({ h, t, L, lang, rerender: render });
   render();
   Sync.pull();
 })();

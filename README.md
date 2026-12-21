@@ -1,7 +1,7 @@
 # Claude Architect Prep
 
 A static study tracker for the **Claude Certified Architect – Foundations** exam.
-Plan, topics by exam domain, materials, statuses and notes, in English and Ukrainian, dark and light theme.
+Plan, the 30 task statements of exam guide v1.2, materials, statuses and notes, and a timed practice exam, in English and Ukrainian, dark and light theme.
 
 No backend and no database: progress lives in the browser's `localStorage` and is synced to `data/progress.json` in this repository through the GitHub API.
 
@@ -11,8 +11,11 @@ No backend and no database: progress lives in the browser's `localStorage` and i
 |---|---|
 | `index.html` | The page |
 | `data/content.js` | Plan, topics and materials in both languages. Edit this to change the content. |
-| `data/progress.json` | Progress. Written by the page; do not edit it by hand while a page is open. |
-| `assets/` | Styles and scripts |
+| `data/exam/s1.js` … `s6.js` | Practice exam questions, one file per scenario |
+| `data/progress.json` | Progress and practice exam attempts. Written by the page; do not edit it by hand while a page is open. |
+| `assets/exam.js` | Practice exam: form assembly, timer, review screen, scoring and reports |
+| `assets/` | Other styles and scripts |
+| `tools/lint-bank.js` | Checks the question bank: `node tools/lint-bank.js` |
 
 ## Run locally
 
@@ -33,6 +36,22 @@ Then open http://127.0.0.1:8765/.
 The token stays in that browser's `localStorage` only. Never commit it.
 Without a token the page still reads progress from the public repository.
 
+## Practice exam
+
+The **Practice exam** tab mirrors the format of guide v1.2: 60 single-answer questions, 4 of the 6 scenarios with 15 questions each, 120 minutes, pass mark 720 on a 100–1000 scale.
+
+- **Exam mode:** a confidentiality screen and instructions, then a countdown that keeps running across reloads.
+  Previous and Next, flag for review, strike-out, a review screen with All / Incomplete / Flagged filters, and an End that needs two confirmations.
+  At 0:00 the answers are submitted automatically; unanswered questions count as wrong.
+- **Study mode:** no timer; filter by scenario, domain and questions not seen or answered wrong, and check each answer with an explanation for every option.
+- **Reports:** a score report like the real one, then a study report by domain, task statement and question type, the distractor families you chose, and pacing.
+- **Readiness:** 852+ on two exam attempts in a row, each with at least 80% questions you had not seen before.
+
+The questions are original practice questions written from the public exam guide; they are not real exam questions.
+The 100–1000 conversion is an estimate.
+Finished attempts are saved with the rest of the progress, so they sync to `data/progress.json`, which is public in this repository.
+A session in progress stays in the browser only.
+
 ## Roadmap
 
-- Timed practice exam with scenario questions.
+- Grow the bank from 15 to about 40 questions per scenario, so that exam forms stop repeating.
