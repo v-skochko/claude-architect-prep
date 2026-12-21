@@ -48,6 +48,10 @@ The **Practice exam** tab mirrors the format of guide v1.2: 60 single-answer que
 - **Reports:** a score report like the real one, then a study report by domain, task statement and question type, the distractor families you chose, and pacing.
 - **Readiness:** 852+ on two exam attempts in a row, each with at least 80% questions you had not seen before.
 
+The bank has 240 questions, 40 per scenario.
+Each exam form draws 15 questions from each of its 4 scenarios so that the form matches the guide's domain weights exactly: 16 / 11 / 12 / 12 / 9 questions for domains 1–5.
+Questions you have not seen yet, in exams or in study mode, come first, so the first three or four exams are mostly new.
+
 The questions are original practice questions written from the public exam guide; they are not real exam questions.
 The 100–1000 conversion is an estimate.
 Finished attempts are saved with the rest of the progress, so they sync to `data/progress.json`, which is public in this repository.
@@ -55,4 +59,4 @@ A session in progress stays in the browser only.
 
 ## Roadmap
 
-- Grow the bank from 15 to about 40 questions per scenario, so that exam forms stop repeating.
+- Add more questions on task statements with the fewest questions, and keep each decision tested in at most two or three scenarios.
