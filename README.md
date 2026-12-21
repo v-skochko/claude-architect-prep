@@ -12,6 +12,7 @@ No backend and no database: progress lives in the browser's `localStorage` and i
 | `index.html` | The page |
 | `data/content.js` | Plan, topics and materials in both languages. Edit this to change the content. |
 | `data/exam/s1.js` … `s6.js` | Practice exam questions, one file per scenario |
+| `data/tips.js` | Field notes: short cards from candidates who took the exam |
 | `data/progress.json` | Progress and practice exam attempts. Written by the page; do not edit it by hand while a page is open. |
 | `assets/exam.js` | Practice exam: form assembly, timer, review screen, scoring and reports |
 | `assets/` | Other styles and scripts |
