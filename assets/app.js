@@ -1,6 +1,6 @@
 (function () {
   const C = window.PREP_CONTENT;
-  const TABS = ["overview", "plan", "topics", "materials", "exam", "settings"];
+  const TABS = ["overview", "plan", "topics", "materials", "exam", "tips", "settings"];
   const view = document.getElementById("view");
   const openNotes = new Set();
   let materialFilter = "all";
@@ -228,6 +228,25 @@
     ];
   }
 
+  function renderTips() {
+    const T = window.PREP_TIPS;
+    if (!T) return [h("h1", {}, t("tips.title")), h("div", { class: "card placeholder" }, t("tips.missing"))];
+    return [
+      h("h1", {}, t("tips.title")),
+      h("p", { class: "sub" }, t("tips.sub")),
+      T.groups.map(g => [
+        h("div", { class: "group-head" }, h("h2", {}, L(g.title)), h("span", { class: "group-count" }, String(g.cards.length))),
+        h("div", { class: "tips-grid" }, g.cards.map(c =>
+          h("article", { class: "tip" },
+            c.stat ? h("div", { class: "tip-stat" }, L(c.stat)) : null,
+            h("h3", { class: "tip-title" }, L(c.title)),
+            h("p", { class: "tip-text" }, L(c.text)),
+            c.note ? h("p", { class: "tip-note" }, L(c.note)) : null)))
+      ]),
+      h("p", { class: "note-muted" }, t("tips.disclaimer"))
+    ];
+  }
+
   function renderExam() {
     return ExamView.render();
   }
@@ -307,6 +326,7 @@
     topics: renderTopics,
     materials: renderMaterials,
     exam: renderExam,
+    tips: renderTips,
     settings: renderSettings
   };
 
