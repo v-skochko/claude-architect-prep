@@ -128,6 +128,7 @@
       "exam.cancel": "Cancel",
       "exam.scenario": "Scenario",
       "exam.question": "Question",
+      "exam.map": "All questions",
       "exam.timeLeft": "Time left",
       "exam.flag": "Flag for review",
       "exam.flagged": "Flagged",
@@ -272,6 +273,7 @@
       "exam.cancel": "Скасувати",
       "exam.scenario": "Сценарій",
       "exam.question": "Питання",
+      "exam.map": "Усі питання",
       "exam.timeLeft": "Залишилось",
       "exam.flag": "Позначити для огляду",
       "exam.flagged": "Позначено",
@@ -884,7 +886,7 @@
   // ---------- session screens ----------
 
   function renderNda() {
-    return [
+    return h("div", { class: "narrow" }, [
       h("h1", {}, t("exam.ndaTitle")),
       h("div", { class: "card" },
         h("p", {}, t("exam.ndaText1")),
@@ -892,11 +894,11 @@
         h("div", { class: "btn-row" },
           h("button", { type: "button", class: "btn-primary", onclick: () => { S.phase = "instructions"; saveSession(); rerender(true); } }, t("exam.accept")),
           h("button", { type: "button", onclick: () => { clearSession(); ui.message = t("exam.declined"); rerender(true); } }, t("exam.decline"))))
-    ];
+    ]);
   }
 
   function renderInstructions() {
-    return [
+    return h("div", { class: "narrow" }, [
       h("h1", {}, t("exam.instrTitle")),
       h("div", { class: "card" },
         h("ul", { class: "facts" }, [1, 2, 3, 4, 5, 6].map(n => h("li", {}, t(`exam.instr${n}`)))),
@@ -916,7 +918,7 @@
             }
           }, t("exam.startTimer")),
           h("button", { type: "button", onclick: () => { clearSession(); rerender(true); } }, t("exam.cancel"))))
-    ];
+    ]);
   }
 
   function optionView(it, orig, pos, opts) {
@@ -935,12 +937,12 @@
       mark ? h("span", { class: "mark" }, mark) : null
     ];
     const main = opts.interactive
-      ? h("button", { type: "button", class: "option-main", role: "radio", "aria-checked": opts.selected ? "true" : "false", onclick: () => select(orig) }, body)
+      ? h("button", { type: "button", class: "option-main", dataset: { fk: `option-${pos}` }, role: "radio", "aria-checked": opts.selected ? "true" : "false", onclick: () => select(orig) }, body)
       : h("div", { class: "option-main" }, body);
     return h("div", { class: cls.join(" ") },
       h("div", { class: "option-row" },
         main,
-        opts.interactive ? h("button", { type: "button", class: "strike", title: t("exam.strike"), "aria-label": t("exam.strike"), onclick: () => toggleStrike(pos) }, h("span", {}, "abc")) : null),
+        opts.interactive ? h("button", { type: "button", class: "strike", dataset: { fk: `strike-${pos}` }, title: t("exam.strike"), "aria-label": t("exam.strike"), onclick: () => toggleStrike(pos) }, h("span", {}, "abc")) : null),
       opts.reveal ? h("div", { class: "why" }, o.code ? badge(`${o.code} · ${CODES[o.code] ? L(CODES[o.code]) : ""}`) : null, " ", L(o.why)) : null);
   }
 
@@ -961,6 +963,36 @@
       !isStudy && last ? h("button", { type: "button", class: "btn-primary", onclick: toReview }, `${t("exam.toReview")} →`) : null);
   }
 
+  // Every question at a glance. In study mode only the questions already reached can be opened.
+  function questionMap() {
+    const study = S.mode === "study";
+    const firstOpen = S.checked.indexOf(false);
+    const reach = study && firstOpen >= 0 ? Math.max(firstOpen, S.current) : S.items.length - 1;
+    const cell = i => {
+      const it = ITEMS.get(S.items[i].id);
+      const a = S.answers[i];
+      const cls = ["cell"];
+      if (a !== null) cls.push("answered");
+      if (S.flags[i]) cls.push("flagged");
+      if (study && S.checked[i] && it && a !== null) cls.push(it.options[a].key ? "right" : "wrong");
+      const state = [a === null ? t("exam.incomplete") : t("exam.answered"), S.flags[i] ? t("exam.flagged") : ""].filter(Boolean).join(", ");
+      return h("button", {
+        type: "button",
+        class: cls.join(" "),
+        "aria-current": i === S.current ? "true" : null,
+        "aria-label": `${t("exam.question")} ${i + 1}: ${state}`,
+        disabled: i > reach || null,
+        dataset: { fk: `cell-${i}` },
+        onclick: () => go(i)
+      }, String(i + 1));
+    };
+    return h("aside", { class: "card question-map", "aria-label": t("exam.map"), dataset: { scroll: "map" } },
+      h("div", { class: "map-head" }, h("strong", {}, t("exam.map")), h("span", { class: "note-muted" }, `${S.answers.filter(a => a !== null).length}/${S.items.length}`)),
+      S.scenarios.map(sid => h("div", { class: "map-group" },
+        h("div", { class: "note-muted" }, scenarioTitle(sid)),
+        h("div", { class: "cells" }, S.items.map((r, i) => (r.s === sid ? cell(i) : null))))));
+  }
+
   function renderQuestion() {
     const i = S.current;
     const ref = S.items[i];
@@ -970,29 +1002,30 @@
     const reveal = S.mode === "study" && S.checked[i];
     const answer = S.answers[i];
     const correct = reveal && answer !== null && it.options[answer] && it.options[answer].key;
-    return [
+    return h("div", { class: "exam-live" },
       examBar(),
       h("div", { class: "exam-grid" },
-        h("section", { class: "card scenario-panel" },
+        h("section", { class: "card scenario-panel", dataset: { scroll: `scenario-${ref.s}` } },
           h("div", { class: "panel-label" }, t("exam.scenario")),
           h("h3", {}, sc ? L(sc.title) : ref.s),
           sc ? paras(L(sc.text)) : null),
         h("section", { class: "question-panel" },
-          h("div", { class: "card stem" }, paras(L(it.stem))),
-          h("div", { class: "options", role: "radiogroup" }, ref.order.map((orig, pos) => optionView(it, orig, pos, {
-            selected: answer === orig,
-            struck: S.strikes[i][pos],
-            reveal,
-            interactive: !reveal
-          }))),
-          reveal ? h("div", { class: "card feedback" },
-            h("div", { class: "feedback-head" }, correct ? t("exam.correct") : t("exam.incorrect")),
-            paras(L(it.explanation)),
-            it.drift ? h("div", { class: "drift" }, h("strong", {}, t("exam.drift")), " ", L(it.drift)) : null,
-            itemMeta(it),
-            refsList(it)) : null,
-          navRow()))
-    ];
+          h("div", { class: "question-scroll", dataset: { scroll: `question-${i}` } },
+            h("div", { class: "stem" }, paras(L(it.stem))),
+            h("div", { class: "options", role: "radiogroup" }, ref.order.map((orig, pos) => optionView(it, orig, pos, {
+              selected: answer === orig,
+              struck: S.strikes[i][pos],
+              reveal,
+              interactive: !reveal
+            }))),
+            reveal ? h("div", { class: `card feedback ${correct ? "right" : "wrong"}` },
+              h("div", { class: "feedback-head" }, correct ? t("exam.correct") : t("exam.incorrect")),
+              paras(L(it.explanation)),
+              it.drift ? h("div", { class: "drift" }, h("strong", {}, t("exam.drift")), " ", L(it.drift)) : null,
+              itemMeta(it),
+              refsList(it)) : null),
+          navRow()),
+        questionMap()));
   }
 
   function endExamBlock(incomplete, flagged) {
@@ -1034,7 +1067,7 @@
       h("div", { class: "card review-list" }, shown.length
         ? shown.map(x => h("button", { type: "button", class: "review-row", onclick: () => go(x.i) },
           h("span", { class: "num" }, String(x.i + 1)),
-          h("span", { class: "scen" }, scenarioTitle(x.r.s)),
+          h("span", { class: "scen", title: scenarioTitle(x.r.s) }, scenarioTitle(x.r.s)),
           h("span", { class: `state${x.answered ? "" : " incomplete"}` }, x.answered ? t("exam.answered") : t("exam.incomplete")),
           h("span", { class: "flagcell" }, x.flagged ? "⚑" : "")))
         : h("div", { class: "note-muted" }, t("exam.nothing"))),
@@ -1057,24 +1090,28 @@
 
   function renderScoreReport(a) {
     const band = bandOf(a.scaled);
+    const passed = band !== "fail";
     return [
-      h("div", { class: "card score-report" },
-        h("div", { class: "sr-head" },
-          h("div", {}, h("div", { class: "sr-title" }, t("exam.name")), h("div", { class: "note-muted" }, t("exam.scoreReport"))),
-          h("div", { class: `sr-result ${band === "fail" ? "fail" : "pass"}` }, band === "fail" ? t("exam.fail") : t("exam.pass"))),
-        h("table", { class: "simple kv" }, h("tbody", {},
-          infoRow(t("exam.date"), fmtDate(a.finishedAt)),
-          infoRow(t("exam.passing"), String(CFG.cut)),
-          infoRow(t("exam.yourScore"), h("span", {}, h("strong", { class: "big-score" }, String(a.scaled)), ` (${t("exam.approximate")})`)),
-          infoRow(t("exam.correctCount"), `${a.correct} ${t("of")} ${a.total}`),
-          infoRow(t("exam.timeUsed"), fmt(Math.min(a.durationSec || 0, CFG.timeLimitSec))),
-          infoRow(t("exam.fresh"), pctStr(a.fresh)))),
-        h("p", { class: "band" }, t(`exam.band.${band}`)),
-        a.endedBy === "timeout" ? h("p", { class: "note-muted" }, t("exam.endedBy.timeout")) : null,
-        a.fresh < CFG.readyFresh ? h("p", { class: "note-muted" }, t("exam.staleWarn")) : null,
-        h("h3", {}, t("exam.byDomain")),
-        domainTable(groupStats(a.items, r => r.d)),
-        h("p", { class: "note-muted" }, t("exam.scaleNote"))),
+      h("header", { class: "page-head" }, h("h1", {}, t("exam.scoreReport")), h("p", { class: "sub" }, `${t("exam.name")} · ${fmtDate(a.finishedAt)}`)),
+      h("div", { class: "report-grid" },
+        h("section", { class: "card score-report" },
+          h("div", { class: "sr-head" },
+            h("div", { class: "big-score" }, String(a.scaled)),
+            h("div", { class: `sr-result ${passed ? "pass" : "fail"}` }, passed ? t("exam.pass") : t("exam.fail"))),
+          h("div", { class: "scale", style: `--at:${((a.scaled - CFG.scaleMin) / (CFG.scaleMax - CFG.scaleMin)) * 100}%;--cut:${((CFG.cut - CFG.scaleMin) / (CFG.scaleMax - CFG.scaleMin)) * 100}%` }, h("span", {})),
+          h("p", { class: "band" }, t(`exam.band.${band}`)),
+          h("table", { class: "simple kv" }, h("tbody", {},
+            infoRow(t("exam.passing"), String(CFG.cut)),
+            infoRow(t("exam.yourScore"), `${a.scaled} (${t("exam.approximate")})`),
+            infoRow(t("exam.correctCount"), `${a.correct} ${t("of")} ${a.total}`),
+            infoRow(t("exam.timeUsed"), fmt(Math.min(a.durationSec || 0, CFG.timeLimitSec))),
+            infoRow(t("exam.fresh"), pctStr(a.fresh)))),
+          a.endedBy === "timeout" ? h("p", { class: "note-muted" }, t("exam.endedBy.timeout")) : null,
+          a.fresh < CFG.readyFresh ? h("p", { class: "note-muted" }, t("exam.staleWarn")) : null),
+        h("section", { class: "card" },
+          h("h3", {}, t("exam.byDomain")),
+          domainTable(groupStats(a.items, r => r.d)),
+          h("p", { class: "note-muted" }, t("exam.scaleNote")))),
       h("div", { class: "btn-row" },
         h("button", { type: "button", class: "btn-primary", onclick: () => { ui.screen = "details"; ui.reportFilter = "all"; rerender(true); } }, t("exam.studyReport")),
         h("button", { type: "button", onclick: home }, t("exam.home")))
@@ -1092,16 +1129,18 @@
     if (!it) return h("div", { class: "card" }, head, h("p", { class: "note-muted" }, t("exam.missingItem")));
     const order = Array.isArray(r.o) && r.o.length === it.options.length ? r.o : it.options.map((_, k) => k);
     const sc = SCENARIOS.get(r.s);
-    return h("div", { class: "card item-review" },
+    return h("article", { class: "card item-review" },
       head,
-      sc ? h("details", {}, h("summary", {}, t("exam.showScenario")), paras(L(sc.text))) : null,
-      paras(L(it.stem)),
-      order.map((orig, pos) => optionView(it, orig, pos, { selected: r.a === orig, struck: false, reveal: true, interactive: false })),
-      h("div", { class: "feedback" },
-        paras(L(it.explanation)),
-        it.drift ? h("div", { class: "drift" }, h("strong", {}, t("exam.drift")), " ", L(it.drift)) : null,
-        itemMeta(it),
-        refsList(it)));
+      h("div", { class: "ir-body" },
+        h("div", {},
+          sc ? h("details", {}, h("summary", {}, t("exam.showScenario")), paras(L(sc.text))) : null,
+          h("div", { class: "stem" }, paras(L(it.stem))),
+          order.map((orig, pos) => optionView(it, orig, pos, { selected: r.a === orig, struck: false, reveal: true, interactive: false }))),
+        h("div", { class: "ir-why" },
+          paras(L(it.explanation)),
+          it.drift ? h("div", { class: "drift" }, h("strong", {}, t("exam.drift")), " ", L(it.drift)) : null,
+          itemMeta(it),
+          refsList(it))));
   }
 
   function renderDetails(a) {
@@ -1173,7 +1212,7 @@
   function bankTable() {
     const seen = seenCounts();
     return h("table", { class: "simple" },
-      h("thead", {}, h("tr", {}, h("th", {}, t("exam.colScenario")), h("th", { class: "num" }, t("exam.colItems")), h("th", { class: "num" }, t("exam.colSeen")), h("th", {}, t("exam.colDomains")))),
+      h("thead", {}, h("tr", {}, h("th", {}, t("exam.colScenario")), h("th", { class: "num" }, t("exam.colItems")), h("th", { class: "num" }, t("exam.colSeen")), h("th", { class: "extra" }, t("exam.colDomains")))),
       h("tbody", {}, SCENARIO_IDS.map(id => {
         const ids = SCENARIOS.get(id).itemIds;
         const doms = {};
@@ -1182,26 +1221,26 @@
           h("td", {}, `${id} · ${scenarioTitle(id)}`),
           h("td", { class: "num" }, String(ids.length)),
           h("td", { class: "num" }, String(ids.filter(x => seen.get(x)).length)),
-          h("td", { class: "muted-cell" }, Object.keys(DOMAINS).filter(d => doms[d]).map(d => `${d}:${doms[d]}`).join(" ")));
+          h("td", { class: "muted-cell extra" }, Object.keys(DOMAINS).filter(d => doms[d]).map(d => `${d}:${doms[d]}`).join(" ")));
       })));
   }
 
   function historyTable(list) {
-    return h("div", { class: "card table-wrap" }, h("table", { class: "simple" },
+    return h("div", { class: "table-wrap" }, h("table", { class: "simple" },
       h("thead", {}, h("tr", {},
-        h("th", {}, t("exam.colDate")), h("th", {}, t("exam.colMode")), h("th", { class: "num" }, t("exam.colScore")),
-        h("th", {}, t("exam.colResult")), h("th", { class: "num" }, t("exam.colCorrect")), h("th", { class: "num" }, t("exam.colFresh")),
-        h("th", { class: "num" }, t("exam.colTime")), h("th", {}, ""))),
+        h("th", {}, t("exam.colDate")), h("th", { class: "extra" }, t("exam.colMode")), h("th", { class: "num" }, t("exam.colScore")),
+        h("th", { class: "extra" }, t("exam.colResult")), h("th", { class: "num" }, t("exam.colCorrect")), h("th", { class: "num extra" }, t("exam.colFresh")),
+        h("th", { class: "num extra" }, t("exam.colTime")), h("th", {}, ""))),
       h("tbody", {}, list.map(a => {
         const band = bandOf(a.scaled);
         return h("tr", {},
           h("td", {}, fmtDate(a.finishedAt)),
-          h("td", {}, t(`exam.mode.${a.mode}`)),
+          h("td", { class: "extra" }, t(`exam.mode.${a.mode}`)),
           h("td", { class: "num" }, String(a.scaled)),
-          h("td", {}, a.mode === "exam" ? (band === "fail" ? t("exam.fail") : t("exam.pass")) : "—"),
+          h("td", { class: "extra" }, a.mode === "exam" ? (band === "fail" ? t("exam.fail") : t("exam.pass")) : "—"),
           h("td", { class: "num" }, `${a.correct}/${a.total}`),
-          h("td", { class: "num" }, pctStr(a.fresh)),
-          h("td", { class: "num" }, fmt(a.durationSec || 0)),
+          h("td", { class: "num extra" }, pctStr(a.fresh)),
+          h("td", { class: "num extra" }, fmt(a.durationSec || 0)),
           h("td", {}, h("button", { type: "button", onclick: () => { ui = Object.assign(ui, { screen: a.mode === "exam" ? "report" : "details", attemptId: a.id, reportFilter: "all" }); rerender(true); } }, t("exam.open"))));
       }))));
   }
@@ -1222,18 +1261,17 @@
     const r = readiness();
     const hist = history();
     return [
-      h("h1", {}, t("exam.title")),
-      h("p", { class: "sub" }, t("exam.sub")),
+      h("header", { class: "page-head" }, h("h1", {}, t("exam.title")), h("p", { class: "sub" }, t("exam.sub"))),
       ui.message ? h("div", { class: "card notice" }, ui.message) : null,
-      h("div", { class: "grid2" },
-        h("div", { class: "card" },
-          h("h3", {}, t("exam.modeExam")),
+      h("div", { class: "exam-home" },
+        h("section", { class: "card" },
+          h("h2", {}, t("exam.modeExam")),
           h("ul", { class: "facts" }, [1, 2, 3, 4].map(n => h("li", {}, t(`exam.examLine${n}`)))),
           examReady() ? null : h("p", { class: "note-muted" }, t("exam.noForm")),
           h("div", { class: "btn-row" },
             h("button", {
               type: "button",
-              class: "btn-primary",
+              class: "btn-primary btn-big",
               disabled: (S || !examReady()) ? true : null,
               onclick: () => {
                 const form = assembleExam();
@@ -1242,22 +1280,23 @@
                 ui.message = "";
                 rerender(true);
               }
-            }, t("exam.startExam")))),
-        h("div", { class: "card" },
-          h("h3", {}, t("exam.modeStudy")),
+            }, t("exam.startExam"))),
+          h("div", { class: "ready-box" },
+            h("h3", {}, t("exam.readiness")),
+            h("p", {}, fill(t("exam.readyRule"), { score: CFG.marginScore })),
+            h("p", { class: r.ok ? "ready yes" : "ready" }, r.ok ? t("exam.ready") : t("exam.notReady"),
+              r.runs.length ? ` ${r.runs.map(a => `${a.scaled} (${pctStr(a.fresh)})`).join(", ")}` : ""))),
+        h("section", { class: "card" },
+          h("h2", {}, t("exam.modeStudy")),
           h("p", { class: "note-muted" }, t("exam.studyLine")),
-          studyForm())),
-      h("div", { class: "card" },
-        h("h3", {}, t("exam.readiness")),
-        h("p", {}, fill(t("exam.readyRule"), { score: CFG.marginScore })),
-        h("p", { class: r.ok ? "ready yes" : "ready" }, r.ok ? t("exam.ready") : t("exam.notReady"),
-          r.runs.length ? ` ${r.runs.map(a => `${a.scaled} (${pctStr(a.fresh)})`).join(", ")}` : "")),
-      h("div", { class: "card" },
-        h("h3", {}, t("exam.bank")),
-        h("p", { class: "note-muted" }, t("exam.bankNote")),
-        bankTable()),
-      h("h2", {}, t("exam.history")),
-      hist.length ? historyTable(hist) : h("div", { class: "card note-muted" }, t("exam.noHistory")),
+          studyForm()),
+        h("section", { class: "card" },
+          h("h2", {}, t("exam.history")),
+          hist.length ? historyTable(hist) : h("p", { class: "note-muted" }, t("exam.noHistory"))),
+        h("section", { class: "card" },
+          h("h2", {}, t("exam.bank")),
+          h("p", { class: "note-muted" }, t("exam.bankNote")),
+          h("div", { class: "table-wrap" }, bankTable()))),
       h("p", { class: "note-muted" }, t("exam.disclaimer"))
     ];
   }

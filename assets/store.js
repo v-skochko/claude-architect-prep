@@ -9,6 +9,7 @@ window.Store = (function () {
   const defaultSettings = {
     lang: "en",
     theme: "dark",
+    menu: "open",
     account: null
   };
 
