@@ -7,5 +7,47 @@
       "updatedAt": "2026-12-21T15:29:23.517Z"
     }
   },
-  "attempts": {}
+  "attempts": {
+    "att-mxyenwbs-7gcd": {
+      "id": "att-mxyenwbs-7gcd",
+      "mode": "study",
+      "lang": "uk",
+      "startedAt": "2026-12-22T07:51:46.792Z",
+      "finishedAt": "2026-12-22T07:52:06.918Z",
+      "durationSec": 20,
+      "endedBy": "submit",
+      "scenarios": [
+        "S4",
+        "S3",
+        "S2",
+        "S6",
+        "S5"
+      ],
+      "total": 1,
+      "correct": 0,
+      "scaled": 100,
+      "fresh": 1,
+      "items": [
+        {
+          "id": "S4-05",
+          "s": "S4",
+          "d": "D2",
+          "ts": "2.4",
+          "cr": "where_to_configure",
+          "o": [
+            0,
+            2,
+            1,
+            3
+          ],
+          "a": 3,
+          "c": 0,
+          "x": "DP",
+          "f": 0,
+          "t": 20
+        }
+      ],
+      "updatedAt": "2026-12-22T07:52:06.918Z"
+    }
+  }
 }
