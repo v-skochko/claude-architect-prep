@@ -61,12 +61,9 @@
   }
 
   function syncLabel() {
-    if (!Sync.configured()) return t("sync.off");
-    if (Sync.state === "busy") return t("sync.busy");
     if (Sync.state === "error") return `${t("sync.error")}: ${Sync.lastError}`;
-    if (Sync.state === "readonly") return t("sync.readonly");
     if (Sync.state === "ok") return `${t("sync.ok")} ${Sync.lastSyncedAt ? Sync.lastSyncedAt.toLocaleTimeString() : ""}`;
-    return t("sync.idle");
+    return t(`sync.${Sync.state}`);
   }
 
   function renderSyncDot() {
@@ -83,7 +80,7 @@
     banner.hidden = false;
     banner.replaceChildren(
       h("span", { class: "sync-banner-text" }, `${t("sync.error")}: ${Sync.lastError}`),
-      h("button", { type: "button", onclick: () => Sync.push() }, t("sync.retry")),
+      h("button", { type: "button", onclick: () => Sync.syncNow() }, t("sync.retry")),
       h("button", { type: "button", onclick: () => { location.hash = "settings"; } }, t("sync.settings"))
     );
   }
@@ -251,39 +248,38 @@
     return ExamView.render();
   }
 
-  function field(key, name, type) {
-    const input = h("input", { name, type: type || "text", autocomplete: "off", spellcheck: "false" });
-    input.value = Store.settings[name] || "";
-    return h("div", { class: "form-row" }, h("label", {}, t(key)), input);
+  function accountCard() {
+    const status = h("div", { class: "log" }, syncLabel());
+    if (!Sync.user) {
+      return h("div", { class: "card" },
+        h("p", {}, t("settings.signedOut")),
+        h("div", { class: "btn-row" },
+          h("button", { type: "button", class: "btn-primary", onclick: () => Sync.signIn() }, t("settings.signIn"))),
+        status);
+    }
+    return h("div", { class: "card" },
+      h("p", {}, `${t("settings.signedIn")} `, h("strong", {}, Sync.user.email)),
+      h("div", { class: "btn-row" },
+        h("button", { type: "button", class: "btn-primary", onclick: () => Sync.syncNow() }, t("settings.push")),
+        h("button", { type: "button", onclick: () => Sync.signOut() }, t("settings.signOut"))),
+      status);
+  }
+
+  function adoptCard() {
+    if (!Sync.user || !Store.hasLocalData()) return null;
+    return h("div", { class: "card" },
+      h("p", {}, t("settings.adoptText")),
+      h("div", { class: "btn-row" },
+        h("button", { type: "button", class: "btn-primary", onclick: () => {
+          Store.adoptLocal();
+          ExamView.accountChanged();
+          render();
+          Sync.syncNow();
+        } }, t("settings.adopt"))));
   }
 
   function renderSettings() {
-    const log = h("div", { class: "log" }, syncLabel());
-    const form = h("form", {
-      onsubmit: e => {
-        e.preventDefault();
-        const data = Object.fromEntries(new FormData(form).entries());
-        for (const k of Object.keys(data)) data[k] = data[k].trim();
-        Store.saveSettings(data);
-        log.textContent = t("settings.saved");
-        Sync.pull();
-      }
-    },
-      h("div", { class: "form-inline" },
-        field("settings.owner", "owner"),
-        field("settings.repo", "repo"),
-        field("settings.branch", "branch"),
-        field("settings.path", "path")
-      ),
-      field("settings.token", "token", "password"),
-      h("div", { class: "note-muted" }, t("settings.tokenHint")),
-      h("div", { class: "btn-row" },
-        h("button", { type: "submit", class: "btn-primary" }, t("settings.save")),
-        h("button", { type: "button", onclick: () => Sync.pull() }, t("settings.pull")),
-        h("button", { type: "button", onclick: () => Sync.push() }, t("settings.push"))
-      )
-    );
-
+    const message = h("div", { class: "log" });
     const fileInput = h("input", { type: "file", accept: "application/json", style: "display:none" });
     fileInput.addEventListener("change", async () => {
       const file = fileInput.files[0];
@@ -294,20 +290,30 @@
         render();
         Sync.schedule();
       } catch (e) {
-        log.textContent = e.message;
+        message.textContent = e.message;
       }
     });
 
     return [
       h("h1", {}, t("settings.title")),
       h("p", { class: "sub" }, t("settings.sub")),
-      h("div", { class: "card" }, form, log),
+      accountCard(),
+      adoptCard(),
       h("div", { class: "card" },
         h("div", { class: "btn-row" },
           h("button", { type: "button", onclick: exportJson }, t("settings.export")),
           h("button", { type: "button", onclick: () => fileInput.click() }, t("settings.import")),
-          h("button", { type: "button", onclick: () => { if (confirm(t("settings.resetConfirm"))) { Store.reset(); render(); } } }, t("settings.reset"))
+          h("button", { type: "button", onclick: () => {
+            if (!confirm(t("settings.resetConfirm"))) return;
+            Store.reset();
+            render();
+            Sync.restart();
+          } }, t("settings.reset")),
+          Sync.user ? h("button", { type: "button", onclick: () => {
+            if (confirm(t("settings.deleteConfirm"))) Sync.deleteMyData();
+          } }, t("settings.delete")) : null
         ),
+        message,
         fileInput
       )
     ];
@@ -339,7 +345,6 @@
   }
 
   function safeToRerender() {
-    if (currentTab() === "settings") return false;
     if (currentTab() === "exam" && ExamView.busy()) return false;
     return !document.activeElement || !document.activeElement.matches("textarea, input");
   }
@@ -361,14 +366,14 @@
   });
   Sync.onChange(() => {
     renderSyncDot();
-    if ((Sync.state === "ok" || Sync.state === "readonly") && safeToRerender()) render();
-    if (currentTab() === "settings") {
-      const log = view.querySelector(".log");
-      if (log) log.textContent = syncLabel();
-    }
+    if ((Sync.state === "ok" || currentTab() === "settings") && safeToRerender()) render();
+  });
+  Sync.onAccountChange(() => {
+    ExamView.accountChanged();
+    render();
   });
 
   ExamView.init({ h, t, L, lang, rerender: render });
   render();
-  Sync.pull();
+  Sync.init();
 })();
