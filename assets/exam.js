@@ -1,5 +1,4 @@
 (function () {
-  const SESSION_KEY = "cap.exam.session.v1";
   const CFG = {
     itemCount: 60,
     scenariosPerForm: 4,
@@ -576,7 +575,7 @@
 
   function loadSession() {
     try {
-      const s = JSON.parse(localStorage.getItem(SESSION_KEY));
+      const s = JSON.parse(localStorage.getItem(Store.sessionKey()));
       return s && s.v === 1 && Array.isArray(s.items) && s.items.length ? s : null;
     } catch (e) {
       return null;
@@ -584,12 +583,12 @@
   }
 
   function saveSession() {
-    if (S) localStorage.setItem(SESSION_KEY, JSON.stringify(S));
+    if (S) localStorage.setItem(Store.sessionKey(), JSON.stringify(S));
   }
 
   function clearSession() {
     S = null;
-    localStorage.removeItem(SESSION_KEY);
+    localStorage.removeItem(Store.sessionKey());
   }
 
   function newSession(mode, form) {
@@ -1289,7 +1288,7 @@
       api = a;
       document.addEventListener("keydown", onKey);
       window.addEventListener("storage", e => {
-        if (e.key !== SESSION_KEY) return;
+        if (e.key !== Store.sessionKey()) return;
         S = loadSession();
         if (!S) stopTicker();
         if (location.hash.replace("#", "") === "exam") api.rerender();
@@ -1297,6 +1296,12 @@
       if (S) ensureTicker();
     },
     render,
+    accountChanged() {
+      stopTicker();
+      S = loadSession();
+      ui = Object.assign(ui, { screen: "home", attemptId: null, confirm: 0, message: "" });
+      if (S) ensureTicker();
+    },
     busy() { return Boolean(S && (S.phase === "question" || S.phase === "review")); },
     wide() { return Boolean(S && (S.phase === "question" || S.phase === "review")); },
     summary() {

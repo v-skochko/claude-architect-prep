@@ -3,7 +3,7 @@
 A static study tracker for the **Claude Certified Architect – Foundations** exam.
 Plan, the 30 task statements of exam guide v1.2, materials, statuses and notes, and a timed practice exam, in English and Ukrainian, dark and light theme.
 
-No backend and no database: progress lives in the browser's `localStorage` and is synced to `data/progress.json` in this repository through the GitHub API.
+A static page with no build step and no server of its own: progress lives in the browser's `localStorage` and, after sign-in, syncs to Cloud Firestore.
 
 ## Files
 
@@ -13,7 +13,8 @@ No backend and no database: progress lives in the browser's `localStorage` and i
 | `data/content.js` | Plan, topics and materials in both languages. Edit this to change the content. |
 | `data/exam/s1.js` … `s6.js` | Practice exam questions, one file per scenario |
 | `data/tips.js` | Field notes: short cards from candidates who took the exam |
-| `data/progress.json` | Progress and practice exam attempts. Written by the page; do not edit it by hand while a page is open. |
+| `firestore.rules` | Firestore access rules, published by hand in the Firebase Console |
+| `assets/sync.js` | Google sign-in and Firestore sync |
 | `assets/exam.js` | Practice exam: form assembly, timer, review screen, scoring and reports |
 | `assets/` | Other styles and scripts |
 | `tools/lint-bank.js` | Checks the question bank: `node tools/lint-bank.js` |
@@ -24,18 +25,23 @@ No backend and no database: progress lives in the browser's `localStorage` and i
 python -m http.server 8765 --bind 127.0.0.1
 ```
 
-Then open http://127.0.0.1:8765/.
+Then open http://localhost:8765/ (Google sign-in is allowed for `localhost`, not for `127.0.0.1`).
 
-## Sync with GitHub
+## Sync
 
-1. Create a fine-grained personal access token: GitHub → Settings → Developer settings → Fine-grained tokens.
-   Repository access: only this repository. Permissions: Contents, read and write.
-2. Open the page, go to **Sync**, paste the token and save. Do this once on each computer.
-3. The page pulls `data/progress.json` when it opens and commits it about 4 seconds after each change.
-   When two computers changed the same item, the newer change wins.
+Progress is always saved in the browser. After **Sign in with Google** on the **Sync** tab it also syncs to Cloud Firestore, so it is the same on every device.
 
-The token stays in that browser's `localStorage` only. Never commit it.
-Without a token the page still reads progress from the public repository.
+- Only accounts on the access list can sync. Everyone else can still use the page locally.
+- Changes are sent about 4 seconds after an edit; when two devices changed the same item, the newer change wins.
+- An unfinished exam stays in the browser; only finished attempts sync.
+- **Sign out** removes the account's copy from the browser when everything is already synced.
+- **Delete my data** removes the account's progress and attempts from Firestore.
+
+Data model: `users/{uid}` holds item statuses and notes, `users/{uid}/attempts/{id}` holds one attempt each.
+The Firebase project runs on the free Spark plan. The values in `assets/firebase-config.js` are public by design; `firestore.rules` protects the data.
+
+To give someone access: Firebase Console → Firestore → collection `allowed` → add a document whose ID is their Google email in lowercase, with any field, for example `role: "user"`.
+`firestore.rules` is a copy of the published rules; after a change, publish it in Firebase Console → Firestore → Rules.
 
 ## Practice exam
 
@@ -54,7 +60,7 @@ Questions you have not seen yet, in exams or in study mode, come first, so the f
 
 The questions are original practice questions written from the public exam guide; they are not real exam questions.
 The 100–1000 conversion is an estimate.
-Finished attempts are saved with the rest of the progress, so they sync to `data/progress.json`, which is public in this repository.
+Finished attempts are saved with the rest of the progress and sync to your account when you are signed in.
 A session in progress stays in the browser only.
 
 ## Roadmap
